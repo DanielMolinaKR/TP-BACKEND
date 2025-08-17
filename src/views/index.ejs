@@ -1,0 +1,229 @@
+<!DOCTYPE html>         <!-- Estructura basica de HTML -->
+<html lang="es">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Usuarios API - Frontend</title>          <!--estilos css todo lo que este dentro de la etiqueta style-->
+    <style>             
+        body {                      
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 2rem auto;
+            padding: 1rem;
+        }
+
+        form {
+            margin-bottom: 1rem;
+            padding: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+
+        input {
+            display: block;
+            margin: 0.4rem 0 1rem;
+            padding: 0.5rem;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        button {
+            padding: 0.5rem 1rem;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .user-card {
+            border: 1px solid #eee;
+            padding: 1rem;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Usuarios API - Interfaz</h1>
+
+    <div id="auth-forms">       <!-- Zona de autenticacion -->
+        <form id="register-form">
+            <h3>Registro</h3>
+            <input id="reg-name" placeholder="Nombre" required />
+            <input id="reg-email" placeholder="Correo" type="email" required />
+            <input id="reg-password" placeholder="Contraseña" type="password" required />
+            <button type="submit">Registrarme</button>
+            <div id="reg-msg"></div>
+        </form>
+
+        <form id="login-form">
+            <h3>Iniciar sesión</h3>
+            <input id="login-email" placeholder="Correo" type="email" required />
+            <input id="login-password" placeholder="Contraseña" type="password" required />
+            <button type="submit">Entrar</button>
+            <div id="login-msg"></div>
+        </form>
+    </div>
+
+    <div id="user-area" class="hidden">     <!-- Zona del usuario -->
+        <h3>Cuenta</h3>
+        <div class="user-card">
+            <p><strong>Nombre:</strong> <span id="user-name"></span></p>
+            <p><strong>Email:</strong> <span id="user-email"></span></p>
+        </div>
+
+        <form id="update-form">
+            <h4>Actualizar datos</h4>
+            <input id="upd-name" placeholder="Nuevo nombre" />
+            <input id="upd-email" placeholder="Nuevo email" type="email" />
+            <input id="upd-password" placeholder="Nueva contraseña" type="password" />
+            <button type="submit">Actualizar</button>
+            <div id="upd-msg"></div>
+        </form>
+
+        <button id="delete-btn">Eliminar mi cuenta</button>
+        <button id="logout-btn">Cerrar sesión</button>
+        <div id="general-msg"></div>
+    </div>
+
+    <script>
+        const apiBase = '/api';
+        const registerForm = document.getElementById('register-form');      //capturo el elemento por su id
+        const loginForm = document.getElementById('login-form');            //capturo el elemento por su id
+        const regMsg = document.getElementById('reg-msg');                  //capturo el elemento por su id
+        const loginMsg = document.getElementById('login-msg');              //capturo el elemento por su id
+        const authForms = document.getElementById('auth-forms');            //capturo el elemento por su id
+        const userArea = document.getElementById('user-area');              //capturo el elemento por su id
+        const userNameSpan = document.getElementById('user-name');          //capturo el elemento por su id
+        const userEmailSpan = document.getElementById('user-email');        //capturo el elemento por su id
+        const updMsg = document.getElementById('upd-msg');                  //capturo el elemento por su id
+        const generalMsg = document.getElementById('general-msg');          //capturo el elemento por su id
+
+        function getToken() { return localStorage.getItem('token'); }   // manejo del token JWT. Se guarda en local storage
+        function setToken(t) { localStorage.setItem('token', t); }      // manejo del token JWT. Se guarda en local storage
+        function clearToken() { localStorage.removeItem('token'); }     // manejo del token JWT. Se guarda en local storage
+
+        async function getMe() {            //Obtener datos del usuario actual (/users/me):
+            const token = getToken();
+            if (!token) return showLoggedOut();
+            try {
+                const res = await fetch(apiBase + '/users/me', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (!res.ok) throw new Error('No autorizado');
+                const data = await res.json();
+                const user = data.user;
+                userNameSpan.textContent = user.name;
+                userEmailSpan.textContent = user.email;
+                showLoggedIn();
+            } catch (err) {
+                clearToken();
+                showLoggedOut();
+            }
+        }
+
+        function showLoggedIn() {       //funcion mostrar vistas
+            authForms.classList.add('hidden');
+            userArea.classList.remove('hidden');
+        }
+        function showLoggedOut() {      ////funcion ocultar vistas
+            authForms.classList.remove('hidden');
+            userArea.classList.add('hidden');
+        }
+
+        registerForm.addEventListener('submit', async (e) => {      //Registro: manda POST a /api/auth/register.
+            e.preventDefault();
+            regMsg.textContent = '';
+            const name = document.getElementById('reg-name').value;
+            const email = document.getElementById('reg-email').value;
+            const password = document.getElementById('reg-password').value;
+            try {
+                const res = await fetch(apiBase + '/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, password })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error');
+                regMsg.textContent = 'Registro exitoso. Ahora inicia sesión.';
+                registerForm.reset();
+            } catch (err) {
+                regMsg.textContent = err.message;
+            }
+        });
+
+        loginForm.addEventListener('submit', async (e) => {     //Login: manda POST a /api/auth/login, guarda el token y llama a getMe().
+            e.preventDefault();
+            loginMsg.textContent = '';
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            try {
+                const res = await fetch(apiBase + '/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error');
+                setToken(data.token);
+                loginForm.reset();
+                await getMe();
+            } catch (err) {
+                loginMsg.textContent = err.message;
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {     //Logout: borra el token y muestra la vista de login/registro.
+            clearToken(); showLoggedOut();
+        });
+
+        document.getElementById('update-form').addEventListener('submit', async (e) => {    //Actualizar usuario: manda PUT a /api/users/me con el token.
+            e.preventDefault();
+            updMsg.textContent = '';
+            const token = getToken();
+            const name = document.getElementById('upd-name').value;
+            const email = document.getElementById('upd-email').value;
+            const password = document.getElementById('upd-password').value;
+            try {
+                const res = await fetch(apiBase + '/users/me', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ name, email, password })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error');
+                updMsg.textContent = 'Actualización exitosa';
+                document.getElementById('upd-name').value = '';
+                document.getElementById('upd-email').value = '';
+                document.getElementById('upd-password').value = '';
+                await getMe();
+            } catch (err) {
+                updMsg.textContent = err.message;
+            }
+        });
+
+        document.getElementById('delete-btn').addEventListener('click', async () => {       //Eliminar usuario: manda DELETE a /api/users/me.
+            if (!confirm('¿Seguro que quieres eliminar tu cuenta? Esta acción es irreversible.')) return;
+            const token = getToken();
+            try {
+                const res = await fetch(apiBase + '/users/me', {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error');
+                clearToken();
+                generalMsg.textContent = 'Cuenta eliminada';
+                showLoggedOut();
+            } catch (err) {
+                generalMsg.textContent = err.message;
+            }
+        });
+
+        // al cargar la página, intenta obtener usuario si hay token
+        getMe();
+    </script>
+</body>
+
+</html>
